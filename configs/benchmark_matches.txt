@@ -1,0 +1,54 @@
+# Benchmark subset: 50 EPL 2021-22 matches, nested (first 10, first 25, all 50).
+# The first 30 are the main project's configs/games.csv, in its order; the rest come from
+# its games_epl2122.csv (official train/valid only, since test annotations are not on disk).
+# Format: league/match_id
+england_epl_2021-2022/2021-08-22_arsenal-fc-chelsea-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-08-28_manchester-city-arsenal-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-09-11_manchester-united-newcastle-united-premier-league-2021-2022
+england_epl_2021-2022/2021-09-19_tottenham-hotspur-chelsea-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-09-25_manchester-united-aston-villa-premier-league-2021-2022
+england_epl_2021-2022/2021-10-03_liverpool-fc-manchester-city-premier-league-2021-2022
+england_epl_2021-2022/2021-10-16_leicester-city-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2021-10-24_manchester-united-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-10-24_west-ham-united-tottenham-hotspur-premier-league-2021-2022
+england_epl_2021-2022/2021-11-06_manchester-united-manchester-city-premier-league-2021-2022
+england_epl_2021-2022/2021-08-13_brentford-fc-arsenal-fc
+england_epl_2021-2022/2021-08-14_manchester-united-leeds-united-premier-league-2021-2022
+england_epl_2021-2022/2021-08-15_newcastle-united-west-ham-united-premier-league-2021-2022
+england_epl_2021-2022/2021-09-18_manchester-city-southampton-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-09-19_west-ham-united-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2021-09-25_leeds-united-west-ham-united-premier-league-2021-2022
+england_epl_2021-2022/2021-10-23_everton-fc-watford-fc-premier-league
+england_epl_2021-2022/2021-10-23_leeds-united-wolverhampton-wanderers
+england_epl_2021-2022/2021-10-30_tottenham-hotspur-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2021-10-31_aston-villa-west-ham-united-premier-league
+england_epl_2021-2022/2021-11-07_west-ham-united-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-11-20_liverpool-fc-arsenal-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-11-20_newcastle-united-brentford-fc
+england_epl_2021-2022/2021-12-01_everton-fc-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-12-04_west-ham-united-chelsea-fc-premier-league-2021-2022
+england_epl_2021-2022/2021-12-14_manchester-city-leeds-united-premier-league-2021-2022
+england_epl_2021-2022/2021-12-19_tottenham-hotspur-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-01-02_chelsea-fc-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-01-15_manchester-city-chelsea-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-01-22_brentford-fc-wolverhampton-wanderers
+england_epl_2021-2022/2021-11-20_watford-fc-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2022-01-19_brentford-fc-manchester-united
+england_epl_2021-2022/2022-02-08_newcastle-united-everton-fc-premier-league
+england_epl_2021-2022/2022-02-09_tottenham-hotspur-southampton-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-02-12_norwich-city-manchester-city-premier-league-2021-2022
+england_epl_2021-2022/2022-02-13_leicester-city-west-ham-united-premier-league-2021-2022
+england_epl_2021-2022/2022-02-15_manchester-united-brighton-hove-albion-premier-league-2021-2022
+england_epl_2021-2022/2022-02-19_manchester-city-tottenham-hotspur-premier-league-2021-2022
+england_epl_2021-2022/2022-02-23_liverpool-fc-leeds-united-premier-league-2021-2022
+england_epl_2021-2022/2022-02-26_brentford-fc-newcastle-united
+england_epl_2021-2022/2022-02-26_everton-fc-manchester-city-premier-league-2021-2022
+england_epl_2021-2022/2022-03-05_aston-villa-southampton-fc
+england_epl_2021-2022/2022-03-06_manchester-city-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2022-03-12_manchester-united-tottenham-hotspur-premier-league-2021-2022
+england_epl_2021-2022/2022-03-16_arsenal-fc-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-04-02_chelsea-fc-brentford-fc-premier-league
+england_epl_2021-2022/2022-04-09_arsenal-fc-brighton-hove-albion-premier-league
+england_epl_2021-2022/2022-04-10_manchester-city-liverpool-fc-premier-league-2021-2022
+england_epl_2021-2022/2022-04-19_liverpool-fc-manchester-united-premier-league-2021-2022
+england_epl_2021-2022/2022-04-21_burnley-fc-southampton-fc-premier-league

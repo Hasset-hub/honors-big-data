@@ -1,0 +1,34 @@
+name: honors-big-data
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - openjdk=17
+  - pyspark=3.5
+  # On Windows the default MKL BLAS crashed every matrix product (0xc06d007f) with numpy 1.26.
+  - libblas=*=*openblas
+  - pyarrow
+  - scipy
+  - requests
+  - pandas
+  - numpy
+  - scikit-learn
+  - matplotlib
+  - pyyaml
+  - psutil
+  - opencv
+  - av
+  - tqdm
+  - pytest
+  - jupyterlab
+  # LaTeX compiler for docs/report and docs/slides (fetches the LaTeX packages it needs on first use).
+  - tectonic
+  - pip
+  - pip:
+      - dask[distributed]
+      - ray[default]
+      # The RTX 5060 (Blackwell, sm_120) needs a CUDA 12.8+ build of torch.
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch>=2.7
+      - torchvision
+      - transformers>=4.50

@@ -1,0 +1,216 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+\setbeamercolor{frametitle}{fg=black}
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamercolor{structure}{fg=blue!60!black}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\graphicspath{{../../results/}}
+
+\title{Scalable Analytics for Soccer Event Recognition}
+\subtitle{Honors contract project, Big Data Analytics}
+\date{December 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Three questions}
+  \begin{enumerate}
+    \item How much does distributing match-video feature extraction cut runtime and cost?
+    \item What do the annotations show about class imbalance and variation by league, season and match phase?
+    \item Do visual embeddings group clips by \emph{event}, or by the \emph{match} they came from?
+  \end{enumerate}
+  \vspace{8pt}
+  \textbf{Data:} SoccerReplay-1988.
+  \begin{itemize}
+    \item 1,735 annotated matches (train + valid), 123,130 events, 21 visual classes.
+    \item 50 Premier League 2021--22 matches downloaded for the video work (60.3 GB).
+  \end{itemize}
+  \textbf{Hardware:} one laptop. Ryzen 9 8940HX (16 cores), 31 GB RAM, RTX 5060 Laptop GPU (8 GB).
+\end{frame}
+
+\begin{frame}{Architecture}
+  \centering
+  \vspace*{-6pt}
+  \includegraphics[height=0.9\textheight]{../architecture/architecture.pdf}
+\end{frame}
+
+\begin{frame}{Scaling: speedup over the 1-thread baseline}
+  \centering
+  \includegraphics[width=0.88\linewidth]{benchmarks/fig_speedup.png}\par
+  \vspace{2pt}
+  {\small 10 matches: 16 Dask workers, \textbf{7.2$\times$} (1,130\,s $\to$ 158\,s). 25 matches: best was 8 Dask workers, \textbf{6.1$\times$} (3,098\,s $\to$ 505\,s).\par}
+  \vspace{2pt}
+  {\scriptsize 3 timed repeats after a warm-up (median shown); output identical to the baseline in every run; runs on battery or interrupted by sleep are repeated.\par}
+\end{frame}
+
+\begin{frame}{Where adding workers stops helping}
+  \centering
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{2}{c}{10 matches} & \multicolumn{2}{c}{25 matches} \\
+    Dask workers & Median (s) & Speedup & Median (s) & Speedup \\
+    \midrule
+    Baseline & 1,130 & 1.00 & 3,098 & 1.00 \\
+    4        & 345   & 3.27 & 1,032 & 3.00 \\
+    8        & 216   & 5.24 & 505   & 6.14 \\
+    16       & 158   & 7.16 & 569   & 5.45 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{6pt}
+  \begin{itemize}
+    \item 8 $\to$ 16 workers: 1.37$\times$ the throughput on 10 matches, 0.89$\times$ on 25. Cause not yet known.
+    \item \textbf{Recommended:} Dask, 16 workers, jobs of 10+ matches; 8 if memory is short.
+    \item All 1,735 annotated matches: about 7.6 to 11\,h.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Same job on Dask and PySpark}
+  \centering
+  \small
+  \begin{tabular}{llrrrrr}
+    \toprule
+    Median (s) & Workers / cores & 1 & 2 & 4 & 8 & 16 \\
+    \midrule
+    10 matches & Dask    & 1,000 & 628 & 345 & 216 & 158 \\
+               & PySpark & 1,249 & 684 & 377 & 254 & 204 \\
+    \midrule
+    25 matches & Dask    & ---   & --- & 1,032 & 505 & 569 \\
+               & PySpark & ---   & --- & ---   & --- & 758 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{8pt}
+  \begin{itemize}
+    \item Identical embeddings; PySpark took 9\% to 33\% longer and used more memory.
+    \item Spark on Windows started a new Python process for almost every task; Dask reused its workers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Cost per match and memory}
+  \centering
+  \includegraphics[width=0.88\linewidth]{benchmarks/fig_cost_per_match.png}
+  \vspace{4pt}
+  \begin{itemize}
+    \small
+    \item Peak memory: 0.6--1.3\,GB (baseline), up to 4.4\,GB (Dask, 16 workers) and 7.0\,GB (PySpark), under 31\,GB.
+    \item Cost per match (priced at AWS g6.xlarge on-demand, \$0.8048/h): \$0.025 $\to$ \textbf{\$0.0035}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Annotations: a 65-to-1 class imbalance}
+  \begin{columns}[T]
+    \begin{column}{0.55\linewidth}
+      \includegraphics[width=\linewidth]{annotations/fig_class_distribution.png}
+    \end{column}
+    \begin{column}{0.43\linewidth}
+      \small
+      \begin{itemize}
+        \item Corner 17,574 vs.\ throw-in 271.
+        \item The top 3 classes hold 39\% of events.
+        \item As spread as 14.2 equal classes out of 21 (Gini 0.49).
+        \item The label mix barely changes by competition or season (Cram\'er's V 0.043 and 0.044).
+        \item VAR grows from 0.01$\times$ its overall share (2017--18) to 1.70$\times$ (2023--24).
+        \item 96\% of substitutions are in the 2nd half.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Which events the main project's models confuse}
+  \begin{columns}[T]
+    \begin{column}{0.55\linewidth}
+      \includegraphics[width=\linewidth]{annotations/confusion/fig_top_confusions.png}
+    \end{column}
+    \begin{column}{0.43\linewidth}
+      \small
+      3 models $\times$ 10 runs, 65 test matches, 26,016 predictions.
+      \begin{itemize}
+        \item Lead to corner $\to$ corner: 44\% (BiLSTM, 10/10 runs).
+        \item Clearance is a catch-all: 43\% of ball possession, 36\% of goalkeeper saves.
+        \item 6 pairs are in all three models' top 10, so the pattern comes from the labels, not one model.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Errors follow the imbalance}
+  \begin{columns}[T]
+    \begin{column}{0.52\linewidth}
+      \includegraphics[width=\linewidth]{annotations/confusion/fig_recall_vs_share.png}
+    \end{column}
+    \begin{column}{0.46\linewidth}
+      \small
+      \begin{itemize}
+        \item Spearman(recall, class share): 0.73 / 0.75 / 0.74.
+        \item 63--66\% of errors pick a more common class (uniform guess: 28--29\%).
+      \end{itemize}
+      \textbf{Recommendation}
+      \begin{itemize}
+        \item Weight by $1/\sqrt{n}$ (8.1$\times$ range) or effective number, $\beta=0.999$ (4.9$\times$), not $1/n$ (65$\times$).
+        \item Treat corner / lead to corner and foul / yellow card as related labels.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Embeddings group by match, not by event}
+  \begin{columns}[T]
+    \begin{column}{0.52\linewidth}
+      \includegraphics[width=\linewidth]{representations/fig_knn.png}
+    \end{column}
+    \begin{column}{0.46\linewidth}
+      \small
+      3,285 clips, 50 matches, 10 nearest neighbors:
+      \begin{itemize}
+        \item Same match: \textbf{62.1\%} (chance 2.0\%).
+        \item Same event: 17.4\% (chance 8.8\%).
+      \end{itemize}
+      After subtracting each match's mean:
+      \begin{itemize}
+        \item Same match 12.9\%, same event 19.3\%.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Spark MLlib clustering agrees}
+  \centering
+  \includegraphics[width=0.8\linewidth]{representations/fig_clustering.png}
+  \vspace{2pt}
+  \begin{itemize}
+    \small
+    \item Raw KMeans, $k=20$: NMI with match 0.246 vs.\ with event 0.106. BisectingKMeans: 0.176 vs.\ 0.112.
+    \item Match-centered KMeans: event 0.120 vs.\ match 0.054. \textbf{Recommendation:} center embeddings per match.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations and next steps}
+  \textbf{Limitations}
+  \begin{itemize}
+    \small
+    \item One laptop: the workers share 16 cores and one GPU, with no network costs measured.
+    \item Trimmed grid, run over several days. Why 8 workers beat 16 at 25 matches is unexplained.
+    \item Cost is a reference cloud price, not a measured bill. Test-split annotations are unavailable.
+    \item The video results come from one league and season (EPL 2021--22).
+  \end{itemize}
+  \textbf{Next steps}
+  \begin{itemize}
+    \small
+    \item Rerun 8 vs.\ 16 workers at 25 matches in alternating order, logging temperature and clock speed.
+    \item Run a CPU-only cluster on AWS Academy Learner Lab for real multi-machine scaling and cost.
+    \item The main project adopts per-match centering and square-root class weights, then measures the effect on unseen matches.
+  \end{itemize}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,77 @@
+{
+  "data": {
+    "video_root": "data/videos",
+    "annotations": "data/annotations",
+    "match_list": "configs/benchmark_matches.txt",
+    "excluded_matches": "configs/excluded_matches.csv"
+  },
+  "reuse": {
+    "soccer_repo": "C:/Users/tsega/Soccer"
+  },
+  "labels": {
+    "junk": [
+      "",
+      "unknown",
+      "wcl-icon-settings-info-rounded"
+    ],
+    "non_visual": [
+      "statistics_and_summary",
+      "show_added_time"
+    ],
+    "merge": {
+      "second_yellow_card": "red_card"
+    }
+  },
+  "pipeline": {
+    "framework": "dask",
+    "before_sec": 30,
+    "after_sec": 30,
+    "frames_per_clip": 8,
+    "frame_size": 224,
+    "decoder_threads": 1,
+    "clips_per_task": 8,
+    "feature_model": "facebook/dinov2-base",
+    "batch_size": 32,
+    "device": "auto"
+  },
+  "benchmark": {
+    "match_counts": [
+      5,
+      10,
+      25
+    ],
+    "worker_counts": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "repeats": 3,
+    "warmup": true,
+    "reference_instance": "g6.xlarge",
+    "usd_per_hour": 0.8048
+  },
+  "confusion": {
+    "predictions_root": "C:/Users/tsega/Soccer/results/cv_epl2122/robustness",
+    "models": {
+      "sequence": "BiLSTM over frame embeddings",
+      "multimodal": "visual + annotation features, MLP",
+      "pooled": "mean-pooled DINOv2, MLP"
+    },
+    "top_k": 10,
+    "min_support": 30
+  },
+  "representations": {
+    "k_neighbors": 10,
+    "random_seed": 42
+  },
+  "spark": {
+    "master": "local[8]",
+    "driver_memory": "8g"
+  },
+  "output": {
+    "results_root": "results"
+  },
+  "_path": "C:\\Users\\tsega\\Downloads\\honors-big-data\\honors-big-data\\configs\\default.yaml"
+}

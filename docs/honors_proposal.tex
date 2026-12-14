@@ -1,0 +1,77 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+\hypersetup{hidelinks, pdftitle={Honors Contract Project Proposal}}
+
+\setlist{itemsep=2pt, topsep=4pt, parsep=0pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Honors Contract Project Proposal}\\[6pt]
+  {\large Scalable Analytics for Soccer Event Recognition}\\[10pt]
+  Big Data Analytics \quad $\cdot$ \quad November 9, 2026
+\end{center}
+
+\vspace{2pt}
+\hrule
+\vspace{6pt}
+
+\section{Overview}
+
+I am proposing an honors project that extends my team's soccer event identification and commentary generation project. The main project studies how to recognize events in match video and generate commentary for different audiences, using the SoccerReplay-1988 dataset. My honors work covers the data engineering and analysis that sit underneath that project: processing the video at scale, studying the annotations as a dataset, and testing what the learned visual representations capture. The modeling and commentary work stays in the main project and is not part of this contract.
+
+\section{Research Questions}
+
+\begin{enumerate}
+  \item How much does distributing match-video feature extraction reduce runtime and cost compared with a single machine?
+  \item What do the SoccerReplay-1988 annotations show about event frequency, class imbalance, and variation across leagues, seasons, and match phases?
+  \item Do learned visual embeddings cluster clips by event type, or by the match they came from?
+\end{enumerate}
+
+\section{Project Components}
+
+\subsection{Scalable video feature extraction}
+
+Processing soccer video is expensive, and it is one of the bottlenecks our main project already faces. I will build a pipeline that samples frames and extracts features from match video in parallel, using Spark, Dask, or Ray depending on what runs reliably on the hardware available to us. I will run the same job on a fixed set of matches at several data sizes and worker counts, and record wall-clock time, throughput in clips per hour, memory use, and cost per match. These runs will be compared against a single-machine baseline to find where adding workers stops helping. The result is a set of scaling curves and a recommended configuration for the full dataset.
+
+\subsection{Large-scale annotation analytics}
+
+I will load the event annotations into Spark and analyze them as data in their own right rather than only as training labels. This includes the distribution of event categories and how skewed it is, since class imbalance is a known problem for our classifier, and breakdowns of event frequency by league, season, and match phase. Once baseline predictions exist, I will also look at which event types are most often confused with each other. The output is a set of summary tables and charts, along with recommendations for resampling or weighting strategies that the main project can use.
+
+\subsection{Representation analysis}
+
+Early in the project we identified a risk that visual embeddings may capture properties of an individual match, such as camera angle, stadium, or kit colors, instead of the event itself. I will test this directly. After extracting embeddings for clips across many matches, I will cluster them and measure whether the clusters agree more closely with event labels or with match identity. I will also run a nearest-neighbor check: for each clip, do its closest neighbors share its event, or share its match? The result will be a clear finding on whether the current representation generalizes across matches, and a note on what to change if it does not.
+
+\section{Milestones}
+
+\subsection{Milestone 1: Pipeline and exploratory analysis \textnormal{(target: week of November 23)}}
+
+By the first check-in I will have a working distributed extraction pipeline running on a meaningful subset of SoccerReplay-1988, together with a first benchmark at two or more data sizes against the single-machine baseline. The annotation analysis in Spark will be underway, with class distributions and the league, season, and match-phase breakdowns complete. Embeddings will be extracted for the subset and ready for clustering. I will meet with the instructor at this point to confirm that the scope is right.
+
+\subsection{Milestone 2: Final results and presentation \textnormal{(target: week of December 7)}}
+
+For the final presentation, all three components will be complete. This means the full scaling benchmark with curves for time, memory, and cost; the finished annotation analysis with recommendations for handling class imbalance; and the result of the representation analysis. I will submit a short written report covering methods, findings, limitations, and next steps, and present the results with a reproducible repository or notebook.
+
+\section{Tools and Deliverables}
+
+The work will use PySpark for the annotation analysis, a distributed framework (Spark, Dask, or Ray) for video feature extraction, Python for clustering and evaluation, and a Git repository so that the results can be reproduced. Deliverables are the pipeline code, benchmark results, the annotation analysis, the representation findings, the written report, and the final presentation.
+
+\section{Honors-Level Scope}
+
+This project goes beyond the standard coursework in three ways. It works with large video data rather than a prepared table. It measures scalability against an explicit baseline instead of only building a working pipeline. And it tests a specific hypothesis about what learned representations capture, with results that feed back into the main research project.
+
+\end{document}

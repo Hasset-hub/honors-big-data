@@ -1,0 +1,64 @@
+# All paths are relative to the repository root unless absolute. Dataset layout: docs/DATA.md.
+data:
+  video_root: data/videos          # <video_root>/<match_id>/<slug>_{1,2}.mkv (same layout as Soccer)
+  annotations: data/annotations    # <annotations>/<split>/<league>/<match_id>/*.json
+  match_list: configs/benchmark_matches.txt
+  # Matches whose annotation folders are wrong (copied from Soccer/configs/excluded_matches.csv)
+  excluded_matches: configs/excluded_matches.csv
+
+# Code reused from the main team project (read-only; imported, never modified).
+reuse:
+  soccer_repo: C:/Users/tsega/Soccer
+
+# Label rules, identical to Soccer/configs/pipeline.yaml so numbers are comparable.
+labels:
+  junk: ["", unknown, wcl-icon-settings-info-rounded]
+  non_visual: [statistics_and_summary, show_added_time]
+  merge: {second_yellow_card: red_card}
+
+pipeline:
+  framework: dask                  # decided 2026-11-27, docs/DECISIONS.md
+  before_sec: 30                   # clip = [event - before_sec, event + after_sec), as in Soccer
+  after_sec: 30
+  frames_per_clip: 8               # evenly spaced over the clip window
+  frame_size: 224
+  decoder_threads: 1               # per worker; the baseline also records a multi-threaded run
+  clips_per_task: 8                # one Dask task = up to this many clips of one half's video
+  feature_model: facebook/dinov2-base   # same encoder as the main project
+  batch_size: 32
+  device: auto                     # cuda if available, else cpu
+
+benchmark:
+  # Measured on the laptop: about 136 s per match for the 1-thread baseline. The full grid below
+  # is about 16 h of compute (3 repeats); 10/25/50 would be about 32 h. The representation
+  # analysis uses all 50 matches from one fast run (README).
+  match_counts: [5, 10, 25]
+  worker_counts: [1, 2, 4, 8, 16]      # 16 = physical cores of the Ryzen 9 8940HX
+  repeats: 3
+  warmup: true
+  # Price used for cost per match. Laptop runs are priced at this on-demand rate; the AWS run
+  # (student account) uses its own measured instance price.
+  reference_instance: g6.xlarge
+  usd_per_hour: 0.8048            # AWS us-east-1 on-demand g6.xlarge (checked 2026-12-10)
+
+# Which event types get confused: the main project's cross-validated test predictions (read-only).
+# 5 folds of EPL 2021-22 test matches (disjoint, 65 matches) x 2 seeds x 3 models.
+confusion:
+  predictions_root: C:/Users/tsega/Soccer/results/cv_epl2122/robustness
+  models:                          # name in the file paths: description in the report
+    sequence: "BiLSTM over frame embeddings"
+    multimodal: "visual + annotation features, MLP"
+    pooled: "mean-pooled DINOv2, MLP"
+  top_k: 10
+  min_support: 30                  # rank only true classes with at least this many test events
+
+representations:
+  k_neighbors: 10
+  random_seed: 42
+
+spark:
+  master: local[8]
+  driver_memory: 8g
+
+output:
+  results_root: results

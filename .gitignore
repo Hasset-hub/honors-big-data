@@ -1,0 +1,24 @@
+data/*
+!data/.gitkeep
+results/**/*.parquet
+results/**/*.npy
+results/**/frames/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+spark-warehouse/
+metastore_db/
+derby.log
+*.log
+docs/*.aux
+docs/*.log
+docs/*.out
+dist/
+docs/**/*.xdv
+docs/**/*.aux
+docs/**/*.out
+docs/**/*.log
+# recording notes for the walkthrough video
+docs/video_walkthrough.md
+docs/video_script.md

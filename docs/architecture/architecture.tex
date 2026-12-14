@@ -1,0 +1,112 @@
+\documentclass[border=8pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,backgrounds,calc}
+
+% Colors carry meaning: Spark, Dask, GPU, plain Python, data on disk.
+\definecolor{sparkc}{HTML}{C2571A}
+\definecolor{daskc}{HTML}{2563A8}
+\definecolor{gpuc}{HTML}{3C7D3A}
+\definecolor{plainc}{HTML}{5B5B5B}
+\definecolor{datac}{HTML}{8A6D3B}
+
+\tikzset{
+  box/.style={draw, rounded corners=3pt, line width=0.8pt, align=center,
+              font=\sffamily\small, inner sep=5pt, text width=#1},
+  box/.default=3.9cm,
+  src/.style={box, draw=datac, fill=datac!10},
+  outp/.style={box, draw=datac, fill=datac!10},
+  spark/.style={box, draw=sparkc, fill=sparkc!10},
+  dask/.style={box, draw=daskc, fill=daskc!10},
+  gpu/.style={box, draw=gpuc, fill=gpuc!12},
+  plain/.style={box, draw=plainc, fill=plainc!6},
+  flow/.style={-{Stealth[length=6pt]}, line width=0.9pt, draw=black!70},
+  lane/.style={draw=black!25, rounded corners=6pt, line width=0.6pt, fill=black!2, inner sep=10pt},
+  lanetitle/.style={font=\sffamily\bfseries\small, anchor=north west, text=black!80},
+  coltitle/.style={font=\sffamily\bfseries, text=black!70},
+  lbl/.style={font=\sffamily\scriptsize, text=black!70, fill=white, inner sep=1.5pt},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------- data sources ----------------
+\node[coltitle] at (0,12.6) {Data sources};
+\node[src] (vid)  at (0,9.0)  {\textbf{SoccerReplay-1988 videos}\\Dropbox, HEVC \texttt{.mkv},\\one file per half};
+\node[src] (ann)  at (0,3.6)  {\textbf{Annotation JSONs}\\train + valid splits\\1,735 matches, 123,130 events};
+\node[src] (pred) at (0,0.2)  {\textbf{Main project's test predictions}\\3 models $\times$ 10 runs\\26,016 rows (read-only)};
+
+% ---------------- ingest ----------------
+\node[coltitle] at (5.3,12.6) {Ingest};
+\node[plain] (dl)   at (5.3,9.0) {\textbf{download\_videos.py}\\50 EPL 2021--22 matches\\60.3 GB $\to$ \texttt{data/videos}};
+\node[spark] (load) at (5.3,3.6) {\textbf{PySpark loader}\\one row per event: match,\\league, season, half, time, label};
+
+% ---------------- component 1: extraction ----------------
+\node[plain, text width=3.4cm] (clips) at (11.0,9.0) {\textbf{Clip planner}\\event $\pm$30\,s, 8 frames\\tasks of $\le$8 clips\\from one half};
+\node[plain, text width=3.6cm] (base) at (15.6,10.75) {\textbf{Baseline}: 1 process};
+\node[dask,  text width=3.6cm] (dask) at (15.6,9.0)   {\textbf{Dask} LocalCluster\\$W$ worker processes};
+\node[spark, text width=3.6cm] (sp)   at (15.6,7.15)  {\textbf{Spark} \texttt{local[$W$]}\\1 partition per task};
+\node[draw=black!45, dashed, rounded corners=4pt, inner sep=6pt, fit=(base)(dask)(sp),
+      label={[font=\sffamily\scriptsize, text=black!70]below:CPU: PyAV decodes frames (one of three)}] (exec) {};
+\node[gpu, text width=3.5cm] (enc) at (20.6,9.0) {\textbf{Driver: DINOv2-base}\\on the GPU (RTX 5060)\\mean-pool, unit length};
+
+% ---------------- component 2: annotations ----------------
+\node[spark, text width=5.0cm] (agg)  at (12.0,3.6) {\textbf{Spark aggregations}\\class counts and imbalance,\\league / season / phase breakdowns,\\class weights};
+\node[spark, text width=5.0cm] (conf) at (12.0,0.2) {\textbf{Spark confusion counts}\\(true, predicted) cells per run,\\top confusions, recall vs.\ share};
+
+% ---------------- component 3: representations ----------------
+\node[src, text width=3.5cm]   (emb) at (20.6,3.0)  {\textbf{Clip embeddings}\\3,285 clips $\times$ 768,\\event label + match ID};
+\node[spark, text width=3.5cm] (ml)  at (20.6,0.15) {\textbf{Spark MLlib}\\KMeans and\\BisectingKMeans,\\purity, ARI, NMI};
+\node[plain, text width=3.5cm] (knn) at (20.6,-2.6) {\textbf{scikit-learn}\\cosine 10-NN check,\\raw and match-centred};
+
+% ---------------- outputs ----------------
+\node[coltitle] at (26.2,12.6) {Outputs};
+\node[outp] (o1) at (26.2,9.0)  {\textbf{results/benchmarks}\\runs.csv: time, memory, cost\\scaling charts};
+\node[outp, text width=5.0cm] (o2) at (12.0,-4.0) {\textbf{results/annotations}\\tables, charts,\\weighting recommendations};
+\node[outp] (o3) at (26.2,-1.2) {\textbf{results/representations}\\kNN and clustering\\tables and charts};
+\node[box, draw=black!60, fill=white] (rep) at (26.2,-5.6) {\textbf{Report and slides}\\LaTeX, built with Tectonic};
+
+% ---------------- lanes (drawn behind) ----------------
+\begin{scope}[on background layer]
+  \node[lane, fit=(clips)(exec)(enc), inner ysep=16pt] (L1) {};
+  \node[lane, fit=(agg)(conf), inner ysep=16pt] (L2) {};
+  \node[lane, fit=(emb)(ml)(knn), inner ysep=16pt] (L3) {};
+\end{scope}
+\node[lanetitle] at (L1.north west) {\,1\; Scalable feature extraction};
+\node[lanetitle] at (L2.north west) {\,2\; Annotation analytics};
+\node[lanetitle] at (L3.north west) {\,3\; Representation analysis};
+
+% ---------------- flows ----------------
+\draw[flow] (vid) -- (dl);
+\draw[flow] (dl.east) -- node[lbl, above=1pt] {video files} ++(1.5,0) |- ($(exec.north)+(0,1.1)$) -- (exec.north);
+\draw[flow] (ann) -- (load);
+\draw[flow] (ann.north east) to[out=40, in=200] node[lbl, pos=0.55] {event times} (clips.south west);
+\draw[flow] (clips) -- node[lbl, above=2pt] {tasks} (exec);
+\draw[flow] (exec) -- node[lbl, above=2pt] {frames} (enc);
+\draw[flow] (enc) -- node[lbl, above=2pt] {timings} (o1);
+\draw[flow] (enc) -- node[lbl, right=2pt] {embeddings} (emb);
+\draw[flow] (load) -- node[lbl, above=2pt] {events} (agg);
+\draw[flow] (pred) -- (conf);
+\draw[flow] (emb) -- (ml);
+\draw[flow] (emb.west) -- ++(-0.45,0) |- (knn.west);
+\draw[flow] (agg.east) -- ++(0.9,0) |- (o2.east);
+\draw[line width=0.9pt, draw=black!70] (conf.east) -- ++(0.9,0);
+\draw[flow] (o2.south) |- (rep.west);
+\draw[flow] (ml.east) -- ++(0.75,0) |- (o3.west);
+\draw[flow] (knn.east) -- ++(0.75,0) |- (o3.west);
+\draw[flow] (o1.east) -- ++(0.5,0) |- (rep.east);
+\draw[line width=0.9pt, draw=black!70] (o3.east) -- ++(0.5,0);
+
+% ---------------- footer ----------------
+\node[font=\sffamily\small, text=black!70, anchor=north west] at (-2.1,-7.0)
+  {Every step reads its paths, sizes and worker counts from \texttt{configs/default.yaml} and writes CSV/Parquet, PNG charts and a \texttt{summary.md} to \texttt{results/}. All runs: one laptop (Ryzen 9 8940HX, 16 cores; RTX 5060 Laptop GPU).};
+\node[anchor=north west, font=\sffamily\scriptsize] at (-2.1,-7.8) {%
+  \tikz\node[fill=sparkc!10, draw=sparkc, minimum width=10pt, minimum height=7pt]{}; Spark \quad
+  \tikz\node[fill=daskc!10, draw=daskc, minimum width=10pt, minimum height=7pt]{}; Dask \quad
+  \tikz\node[fill=gpuc!12, draw=gpuc, minimum width=10pt, minimum height=7pt]{}; GPU \quad
+  \tikz\node[fill=plainc!6, draw=plainc, minimum width=10pt, minimum height=7pt]{}; plain Python \quad
+  \tikz\node[fill=datac!10, draw=datac, minimum width=10pt, minimum height=7pt]{}; data on disk};
+
+\end{tikzpicture}
+\end{document}

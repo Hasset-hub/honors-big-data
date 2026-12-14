@@ -1,0 +1,240 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{hyperref}
+
+\hypersetup{hidelinks, pdftitle={Scalable Analytics for Soccer Event Recognition: Milestone 2 Report}}
+\graphicspath{{../../results/}}
+
+\setlist{itemsep=2pt, topsep=4pt, parsep=0pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Honors Contract Project Report}\\[6pt]
+  {\large Scalable Analytics for Soccer Event Recognition}\\[10pt]
+  Big Data Analytics \quad $\cdot$ \quad December 13, 2026
+\end{center}
+
+\vspace{2pt}
+\hrule
+\vspace{6pt}
+
+\section{Introduction}
+
+My team's main project recognizes events in soccer match video and generates commentary from them, using the SoccerReplay-1988 dataset. This honors project covers the data engineering and analysis underneath that work. I asked three questions. First, how much does distributing match-video feature extraction reduce runtime and cost compared with a single machine? Second, what do the annotations show about event frequency, class imbalance, and variation across leagues, seasons, and match phases? Third, do the visual embeddings we use group clips by event type, or by the match they came from?
+
+The short answers are these. Distributing the extractor over 16 Dask worker processes made it 7.2 times faster than a single-threaded baseline on 10 matches (1,130 s down to 158 s), and cut the reference cost per match from \$0.025 to \$0.0035. On 25 matches the best setting was 8 workers, 6.1 times faster than the baseline (3,098 s down to 505 s). PySpark running the same job took 9\% to 33\% longer than Dask. The annotations are strongly imbalanced, with 65 times as many corners as throw-ins, and the main project's classifiers make errors that follow this imbalance. The embeddings group clips by match far more than by event: 62\% of a clip's ten nearest neighbors come from the same match, against 17\% that share its event. Subtracting each match's mean embedding removes most of that match signal.
+
+Everything in this report was run with Python and PySpark (plus Dask for the extractor) from scripts in the project repository, with one configuration file. Every number below comes from a results file that those scripts write.
+
+\section{Data}
+
+SoccerReplay-1988 has 1,988 full matches from six competitions (the English Premier League, the Champions League, Ligue 1, the Bundesliga, Serie A and La Liga), covering the seasons 2017--18 to 2023--24. Each match has two video files, one per half, and a JSON file of timestamped event annotations. The annotations for the official train and validation splits (1,738 matches) are on my machine. Three of those match folders are wrong (one duplicate and two whose JSON belongs to a different match), so I dropped them, which leaves 1,735 matches. The test-split annotations (250 matches) could not be downloaded, so every analysis uses the train and validation splits.
+
+After removing duplicate and pre-match entries, the 1,735 matches have 123,130 timestamped events. I kept the 21 labels that describe something visible in the video (118,405 events). Two junk labels and two labels that do not describe a visible event (on-screen statistics and the added-time display) were dropped, 4,725 events in total.
+
+For the video work I downloaded 50 matches from the 2021--22 Premier League season, 60.3 GB of video, in 83 minutes. The scaling benchmark uses the first 5, 10 and 25 matches of a fixed list of these, and the representation analysis uses all 50. All runs were on one laptop: an AMD Ryzen 9 8940HX (16 cores, 32 threads), 31 GB of RAM, and an NVIDIA GeForce RTX 5060 Laptop GPU with 8 GB of memory, running Windows 11 and Python 3.11.
+
+\section{Methods}
+
+Figure~\ref{fig:arch} shows how the parts of the project connect: the data sources on the left, the three components in the middle, and the results files that the charts, this report and the slides are built from.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{../architecture/architecture.pdf}
+\caption{Architecture. Spark is used in all three components, Dask only for extraction, where it and Spark are two interchangeable ways of running the same decoding tasks. The GPU encoder always runs in the driver process.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Feature extraction and the scaling benchmark}
+
+For every annotated event, the extractor takes the 60 seconds of video around it (30 seconds either side), samples 8 evenly spaced frames, resizes them to 224 by 224 pixels and encodes them with DINOv2-base. The clip's embedding is the mean of the 8 frame embeddings, scaled to unit length. Decoding the compressed HEVC video is the expensive step, and it runs on the CPU with PyAV. Encoding runs on the GPU. The work is split into tasks of up to 8 clips from the same half, so each task opens one video file.
+
+I compared four ways of running the same job:
+\begin{itemize}
+  \item \textbf{Baseline:} one process, one decoding thread.
+  \item \textbf{Multithreaded:} one process, with FFmpeg's own decoding threads switched on.
+  \item \textbf{Dask:} a local Dask cluster of $W$ single-threaded worker processes that decode, while the main process encodes on the GPU as results arrive.
+  \item \textbf{PySpark:} Spark in local mode with $W$ cores, one partition per task, and the GPU encoding in the driver.
+\end{itemize}
+
+Every configuration ran 3 times after one untimed warm-up run, and I report the median with the minimum and maximum. Peak memory is the largest total resident memory of the main process and all of its child processes, sampled during the run. Every run's embeddings were compared with the baseline's, and the largest difference was 0 in all of them, so the distributed versions produce exactly the same output. A laptop has no hourly price, so to report cost I priced each run at the on-demand rate of an AWS g6.xlarge instance (one NVIDIA L4 GPU, 4 vCPUs) in us-east-1, \$0.8048 per hour, which I checked on December 10, 2026. Cost per match is the run time multiplied by that rate, divided by the number of matches.
+
+Two problems with the laptop affected the early runs. On battery the CPU is throttled, and Windows puts the machine to sleep during long runs. The benchmark now waits for mains power, keeps the machine awake, records whether each run was on battery, and flags any run with a gap of more than 30 seconds in its memory samples as interrupted. Flagged runs are discarded and repeated. PySpark also crashed twice. The first, a networking error, was fixed by binding Spark to the loopback address. In the second, a 16-core run, a new Python worker did not connect back within Spark's fixed 10-second limit, and local mode does not retry a failed task. I reran that configuration with the code unchanged, and all three repeats completed.
+
+\subsection{Annotation analytics}
+
+The annotation JSONs are loaded into a PySpark DataFrame, one row per event, with the match, competition, season, half, game time and label. Spark computes the class counts, the breakdowns by competition, season and 15-minute window, and the imbalance measures: the ratio of the largest to the smallest class, the normalized entropy, the effective number of classes (the exponential of the entropy, the number of equally common classes that would have the same entropy), and the Gini coefficient. Cramér's V measures how much the label mix depends on the competition or season. I computed three class weighting schemes from the training split: inverse frequency, inverse square root of frequency, and the effective-number weights of Cui et al.\ with $\beta = 0.999$. Each is scaled so the mean weight per training event is 1.
+
+For the confusion analysis I used the test predictions that the main project's three classifiers already produce. They are a BiLSTM over per-frame embeddings, an MLP over visual and annotation features, and an MLP over mean-pooled DINOv2 embeddings. Each was run with 5 cross-validation folds and 2 random seeds, so there are 10 runs per model. The folds' test sets are disjoint and together cover 65 Premier League 2021--22 matches with 4,336 events, which gives 26,016 predictions. Spark counts each (true label, predicted label) cell per run. I rank the confusions by the share of the true class's events that go to the predicted class, only for classes with at least 30 test events, and count in how many of the 10 runs each pair is among that run's top 10.
+
+\subsection{Representation analysis}
+
+I used the embeddings of all 50 downloaded matches, 3,285 clips with 20 event labels after dropping labels with fewer than 5 clips. For the nearest-neighbor check, I found each clip's 10 nearest neighbors by cosine similarity and measured the share that have the same event and the share that come from the same match. Chance levels come from the label and match frequencies. Kappa rescales each share so that 0 is chance and 1 is perfect: $(\text{observed} - \text{chance}) / (1 - \text{chance})$.
+
+For clustering I used Spark MLlib. KMeans and BisectingKMeans were run with $k = 20$, the number of event labels, and KMeans again with $k = 50$, the number of matches. Each clustering is scored against the event labels and against the match IDs with normalized mutual information (NMI), the adjusted Rand index (ARI) and purity, and purity is compared with the purity of the same clusters after shuffling the labels. I ran everything twice: on the raw embeddings, and after subtracting each match's mean embedding from its clips (``match-centered'').
+
+\section{Results}
+
+\subsection{Scaling the feature extraction}
+
+Table~\ref{tab:bench} and Figures~\ref{fig:runtime}--\ref{fig:memcost} show the completed runs. The single-threaded baseline takes about 2 minutes per match at every size (123, 113 and 124 seconds per match at 5, 10 and 25 matches), 1,800 to 1,900 clips per hour. Turning on FFmpeg's threads in the same single process roughly halves the time at 5 matches (282 s, 2.2 times faster) and helps less at 10 matches (688 s, 1.6 times faster). Dask with one worker is already a little faster than the baseline (1.16 and 1.13 times), because decoding and GPU encoding overlap instead of taking turns.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{rlrrrrrr}
+\toprule
+Matches & Mode & Workers & Median (s) & Clips/h & Speedup & Peak mem.\ (GB) & \$ per match \\
+\midrule
+5 & Baseline & 1 & 613 & 1,816 & 1.00 & 1.3 & 0.0274 \\
+5 & Multithreaded & 1 & 282 & 3,943 & 2.17 & 0.8 & 0.0126 \\
+5 & Dask & 4 & 208 & 5,336 & 2.94 & 1.3 & 0.0093 \\
+5 & Dask & 8 & 113 & 9,868 & 5.43 & 1.9 & 0.0050 \\
+5 & Dask & 16 & 97 & 11,475 & 6.32 & 3.2 & 0.0043 \\
+\midrule
+10 & Baseline & 1 & 1,130 & 1,895 & 1.00 & 0.6 & 0.0253 \\
+10 & Multithreaded & 1 & 688 & 3,112 & 1.64 & 1.4 & 0.0154 \\
+10 & Dask & 4 & 345 & 6,204 & 3.27 & 1.3 & 0.0077 \\
+10 & Dask & 8 & 216 & 9,922 & 5.24 & 2.0 & 0.0048 \\
+10 & Dask & 16 & 158 & 13,574 & 7.16 & 3.3 & 0.0035 \\
+10 & PySpark & 4 & 377 & 5,681 & 3.00 & 2.0 & 0.0084 \\
+10 & PySpark & 8 & 254 & 8,445 & 4.46 & 2.7 & 0.0057 \\
+10 & PySpark & 16 & 204 & 10,491 & 5.54 & 5.0 & 0.0046 \\
+\midrule
+25 & Baseline & 1 & 3,098 & 1,842 & 1.00 & 1.3 & 0.0277 \\
+25 & Dask & 4 & 1,032 & 5,529 & 3.00 & 2.1 & 0.0092 \\
+25 & Dask & 8 & 505 & 11,307 & 6.14 & 2.9 & 0.0045 \\
+25 & Dask & 16 & 569 & 10,034 & 5.45 & 4.4 & 0.0051 \\
+25 & PySpark & 16 & 758 & 7,523 & 4.09 & 7.0 & 0.0068 \\
+\bottomrule
+\end{tabular}
+\caption{Medians over 3 repeats. Speedup is relative to the baseline at the same size. The 1- and 2-worker Dask and PySpark runs are in \texttt{results/benchmarks/summary\_table.csv}.}
+\label{tab:bench}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{benchmarks/fig_runtime.png}\\[6pt]
+\includegraphics[width=0.92\linewidth]{benchmarks/fig_speedup.png}
+\caption{Top: median wall-clock time by number of workers, for Dask and PySpark (log scale). Bottom: speedup over the single-threaded baseline, with ideal linear scaling for reference.}
+\label{fig:runtime}
+\end{figure}
+
+Adding workers helps a lot up to 8. Beyond that it depends on the job. Going from 8 to 16 Dask workers raises throughput 1.16 times at 5 matches and 1.37 times at 10 matches, but at 25 matches it falls to 0.89 times. Parallel efficiency (speedup divided by workers) drops from 68\%, 65\% and 77\% at 8 workers to 39\%, 45\% and 34\% at 16. The laptop has 16 physical cores, so at 16 workers the decoders leave no core free for the main process that feeds the GPU. With only 5 matches there are also not enough tasks to keep 16 workers busy until the end.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{benchmarks/fig_peak_memory.png}\\[6pt]
+\includegraphics[width=0.92\linewidth]{benchmarks/fig_cost_per_match.png}
+\caption{Top: peak memory of the whole job. Bottom: cost per match at the reference price of \$0.8048 per hour.}
+\label{fig:memcost}
+\end{figure}
+
+Memory grows with the number of workers, because each worker process holds its own decoder and buffers. At 16 Dask workers the peak is 3.2 to 3.3 GB for 5 and 10 matches and 4.4 GB for 25, against 0.6 to 1.3 GB for the baseline. PySpark needs more, up to 7.0 GB at 25 matches. All of this is well within the 31 GB on this machine. Cost per match falls in step with run time, from \$0.025--0.028 for the baseline to \$0.0035 with 16 Dask workers at 10 matches and \$0.0045 with 8 at 25 matches.
+
+\textbf{Recommended configuration.} On this machine I recommend Dask with 16 single-threaded worker processes and jobs of at least 10 matches. It was the faster of 8 and 16 workers at 5 and 10 matches, and it gave the highest throughput of any repeated configuration (13,574 clips per hour at 10 matches). The 25-match result goes the other way: 8 workers took 505 s against 569 s for 16, and used 2.9 GB of memory against 4.4 GB. I do not know why. The three 16-worker repeats got slower one after another (554, 569 and 653 s), which could be the laptop heating up, but I did not record temperature or clock speed. I still recommend 16 because it never took more than 13\% longer than 8, while 8 took up to 37\% longer than 16. If the machine is shared or memory is short, use 8. The single 50-match embedding run used 16 workers and reached 13,481 clips per hour in 878 seconds, with a peak of 4.3 GB. The 1,735 annotated matches would take between about 7.6 hours (at the 10-match rate) and 11 hours (at the 25-match rate), or \$6 to \$9 at the reference price.
+
+\textbf{PySpark compared with Dask.} The PySpark extractor runs the same decoding tasks and produces identical embeddings, but it was slower at every core count. At 10 matches it took 9\% to 29\% longer than Dask with the same number of workers (204 s against 158 s at 16), and with one core it was slower than the baseline (1,249 s against 1,130 s). At 25 matches with 16 cores it took 33\% longer than Dask (758 s against 569 s) and peaked at 7.0 GB against 4.4 GB. One difference I could measure is that Dask kept its $W$ worker processes for the whole job, while Spark on Windows started a new Python process for almost every task: 80 to 82 processes for 82 tasks at 4 and 8 cores, and 216 to 218 for 220 tasks at 25 matches. Spark also returns the decoded frames to the driver through the Java virtual machine. I did not measure how much of the gap each of these explains.
+
+\subsection{Class imbalance and variation in the annotations}
+
+The 21 classes are strongly imbalanced (Figure~\ref{fig:classes}). Corner is the most common with 17,574 events and throw-in the rarest with 271, a ratio of 65 to 1. The largest class is 4.5 times the median class. The top three classes hold 39\% of all events, and the distribution is only as spread out as 14.2 equally common classes would be (normalized entropy 0.87, Gini coefficient 0.49). The rarest classes after throw-in are penalty (410), red card (490), foul leading to a penalty (883) and VAR (1,281).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{annotations/fig_class_distribution.png}
+\caption{Events per class across the 1,735 matches.}
+\label{fig:classes}
+\end{figure}
+
+The label mix is almost the same in every competition and season. Cramér's V is 0.043 for competition and 0.044 for season, on a scale where 0 means an identical mix. The values are statistically significant only because there are over 100,000 events. Every competition has between 65 and 74 visual events per match, and the imbalance ratio within each competition ranges from 58 (Premier League) to 94 (Bundesliga). The clearest change over time is VAR, which barely appears before 2019--20 (one event in 2017--18, a share 0.36 times its overall share in 2018--19) and then grows to 1.70 times its overall share in 2023--24 (Figure~\ref{fig:phase}). That matches the leagues adopting video review.
+
+Match phase matters more than league. Events are spread evenly over the regular 15-minute windows (9.3 to 11.1 events per match per window), with fewer in the added time at the end of each half (2.3 and 4.0; Figure~\ref{fig:window}). Some labels are tied to the second half: 96\% of substitutions, 68\% of red cards and 65\% of yellow cards happen there.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{annotations/fig_share_by_season.png}
+\caption{Each label's share of events in a season, relative to its share over all seasons.}
+\label{fig:phase}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{annotations/fig_phase.png}
+\caption{Events per match by 15-minute window (45+ and 90+ are added time): all visual events (left) and the six most common labels (right).}
+\label{fig:window}
+\end{figure}
+
+\subsection{Which events are confused}
+
+The BiLSTM is the best of the three classifiers, with accuracy $0.463 \pm 0.015$ and macro-F1 $0.318 \pm 0.018$ over its 10 runs. The two MLPs reach accuracy $0.382 \pm 0.012$ and $0.371 \pm 0.021$, with macro-F1 $0.269 \pm 0.021$ and $0.239 \pm 0.017$.
+
+The most common confusions are between events that look alike or happen next to each other (Figure~\ref{fig:confusion}). For the BiLSTM, 44\% of ``lead to corner'' events are predicted as corner, in all 10 runs. Clearance is a catch-all: 43\% of ball-possession events, 36\% of goalkeeper saves and 31\% of offsides are predicted as clearance. Free kicks go to corner 33\% of the time. These are not quirks of one model. Six pairs are in the top 10 of all three models, including lead to corner $\to$ corner (44\%, 51\% and 61\%) and goalkeeper save $\to$ clearance (36\%, 35\% and 36\%). Counting both directions, corner and lead to corner are confused in 18\% of their events, and foul and yellow card in 15\%.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\linewidth]{annotations/confusion/fig_top_confusions.png}\\[6pt]
+\includegraphics[width=0.92\linewidth]{annotations/confusion/fig_recall_vs_share.png}
+\caption{Top: the most confused pairs for each model, as a share of the true class's events. Bottom: per-class recall against the class's share of events.}
+\label{fig:confusion}
+\end{figure}
+
+The errors follow the class imbalance. A class's recall rises with its share of the data, with a Spearman correlation of 0.73, 0.75 and 0.74 for the three models (all $p < 0.001$). When a model is wrong, it picks a more common class than the true one 65\%, 63\% and 66\% of the time, against 28--29\% if its wrong guesses were spread uniformly over the other classes. The BiLSTM predicts clearance 1.31 times as often as clearance occurs, corner 1.26 times and shot off target 1.25 times. Among classes with at least 30 test events, it almost never gets ball out of play right (recall below 5\% on 53 events).
+
+\textbf{Recommendation.} I recommend weighting the loss by the inverse square root of class frequency or by effective-number weights. Plain inverse-frequency weights would give the rarest training class (throw-in) 20.9 and the most common (corner) 0.32, a 65-fold range that leans heavily on a class with only 230 training events. The inverse square root narrows the range to 8.1 times (5.13 against 0.64), and effective-number weights with $\beta = 0.999$ to 4.9 times (4.61 against 0.95). Resampling by the square root of class frequency gives the same balance as the square-root weights, if the main project prefers sampling to weighting. Because the top confusions are between related labels, I would also treat corner and lead to corner, and foul and yellow card, as related, for example with a two-level label hierarchy or by reporting a merged score next to the fine-grained one.
+
+\subsection{Do embeddings group by event or by match?}
+
+The raw embeddings group clips by match (Figure~\ref{fig:repr}). Among a clip's 10 nearest neighbors, 62.1\% come from the same match, against 2.0\% by chance (kappa 0.61). Only 17.4\% share its event, against 8.8\% by chance (kappa 0.09). The event signal is real, about twice chance, but much weaker. Clustering gives the same picture. MLlib KMeans with $k = 20$ agrees more with the match (NMI 0.246, ARI 0.061) than with the event (NMI 0.106, ARI 0.034), and BisectingKMeans does the same (NMI 0.176 against 0.112). With $k = 50$ clusters the match NMI rises to 0.386 while the event NMI stays at 0.128.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{representations/fig_knn.png}\\[6pt]
+\includegraphics[width=0.92\linewidth]{representations/fig_clustering.png}
+\caption{Top: share of the 10 nearest neighbors with the same event or the same match, with chance levels. Bottom: NMI and ARI of the MLlib clusterings against events and against matches, raw and match-centered.}
+\label{fig:repr}
+\end{figure}
+
+Subtracting each match's mean embedding removes most of the match signal and slightly strengthens the event signal. Same-match neighbors fall from 62.1\% to 12.9\% (kappa 0.11), and same-event neighbors rise from 17.4\% to 19.3\% (kappa 0.11). After centering, KMeans with $k = 20$ agrees more with the event (NMI 0.120) than with the match (NMI 0.054, ARI 0.001), and BisectingKMeans gives 0.118 against 0.052.
+
+\textbf{Finding.} DINOv2 clip embeddings mostly encode which match a clip comes from, most likely its broadcast look, kits, stadium and lighting, and only weakly encode the event. Centering the embeddings per match removes most of that match signal at almost no cost, so I recommend it before training classifiers or clustering. The strong match signal is also a likely reason the team's classifiers do worse on matches they have not seen.
+
+\section{Limitations}
+\label{sec:limits}
+
+The scaling benchmark ran on one laptop, so ``workers'' are processes on one machine. They share 16 cores, one memory bus, and one GPU, and the main process that feeds the GPU competes with the decoders. A real multi-machine cluster would add network and scheduling costs that this does not measure, and it would not share the cores in the same way.
+
+The benchmark grid is trimmed. The full grid was about 16 hours of compute, and the laptop slept or ran on battery during several runs, which made them invalid. There are no PySpark runs at 5 matches, PySpark at 25 matches was measured only with 16 cores, and Dask at 25 matches only with 4, 8 and 16 workers. The configurations were also run on different days: the 10-match Dask runs on December 1, the 10-match PySpark runs on December 11 (1 to 8 cores) and December 13 (16 cores). Part of the gap between them could come from the state of the machine. The 25-match Dask and PySpark runs were made in the same night. Three repeats show large differences, but they do not explain why 8 workers beat 16 at 25 matches.
+
+The cost per match is a reference price for a comparable cloud GPU instance, not a measured bill. A g6.xlarge has 4 vCPUs rather than 16 cores, so the laptop's 16-worker speed would not carry over to it directly. I planned a CPU-only run on the AWS Academy Learner Lab to measure a real cluster and bill, but it has not been done. The Learner Lab does not offer GPU instances, so that run would decode on CPU instances only.
+
+The data has gaps. The test-split annotations were not available, so the annotation analysis uses 1,735 of the 1,988 matches. The video work, the embeddings and the confusion analysis all come from Premier League 2021--22 matches, so the representation finding is shown for one league and season only. The confusion analysis uses the main project's existing predictions as they are, and those models were trained on a small set of matches.
+
+\section{Next Steps}
+
+\begin{enumerate}
+  \item Repeat the 25-match runs with 8 and 16 workers in alternating order, recording CPU temperature and clock speed, to find out why 8 were faster.
+  \item Run the extractor's decoding step on a small CPU cluster in the AWS Academy Learner Lab to measure multi-machine scaling and a real cost per match.
+  \item Repeat the representation analysis on matches from other leagues and seasons, to check whether the match signal is as strong across competitions.
+  \item Hand the recommendations to the main project: per-match centering of the embeddings, inverse-square-root or effective-number class weights, and a label hierarchy for corner / lead to corner and foul / yellow card. Then measure whether they improve accuracy on unseen matches.
+\end{enumerate}
+
+\end{document}

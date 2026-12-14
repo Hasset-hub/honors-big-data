@@ -1,0 +1,87 @@
+{
+  "config": {
+    "data": {
+      "video_root": "data/videos",
+      "annotations": "data/annotations",
+      "match_list": "configs/benchmark_matches.txt",
+      "excluded_matches": "configs/excluded_matches.csv"
+    },
+    "reuse": {
+      "soccer_repo": "C:/Users/tsega/Soccer"
+    },
+    "labels": {
+      "junk": [
+        "",
+        "unknown",
+        "wcl-icon-settings-info-rounded"
+      ],
+      "non_visual": [
+        "statistics_and_summary",
+        "show_added_time"
+      ],
+      "merge": {
+        "second_yellow_card": "red_card"
+      }
+    },
+    "pipeline": {
+      "framework": "dask",
+      "before_sec": 30,
+      "after_sec": 30,
+      "frames_per_clip": 8,
+      "frame_size": 224,
+      "decoder_threads": 1,
+      "clips_per_task": 8,
+      "feature_model": "facebook/dinov2-base",
+      "batch_size": 32,
+      "device": "auto"
+    },
+    "benchmark": {
+      "match_counts": [
+        10,
+        25,
+        50
+      ],
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "repeats": 3,
+      "warmup": true,
+      "reference_instance": "g6.xlarge",
+      "usd_per_hour": 0.8048
+    },
+    "representations": {
+      "k_neighbors": 10,
+      "random_seed": 42
+    },
+    "spark": {
+      "master": "local[8]",
+      "driver_memory": "8g"
+    },
+    "output": {
+      "results_root": "results"
+    },
+    "_path": "C:\\Users\\tsega\\Downloads\\honors-big-data\\honors-big-data\\configs\\default.yaml"
+  },
+  "files": 1735,
+  "matches": 1735,
+  "events": 123130,
+  "splits": {
+    "valid": 250,
+    "train": 1485
+  },
+  "seconds": 137.0,
+  "hardware": {
+    "host": "Hasset",
+    "os": "Windows 10",
+    "cpu": "AMD Ryzen 9 8940HX with Radeon Graphics",
+    "physical_cores": 16,
+    "logical_cores": 32,
+    "ram_gb": 31.1,
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU, 8151 MiB, 610.88",
+    "python": "3.11.18",
+    "pid": 57908
+  }
+}
